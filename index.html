@@ -26,95 +26,169 @@
 </head>
 <body>
   <div class="card">
-    <h1>立春（節気）基準の生まれ干支判定</span></h1>
+    <h1>立春（節気）基準の生まれ干支判定</h1>
     <p class="note">※二十四節気のひとつ<b>立春（太陽黄経315°）</b>で年が切り替わる基準です。<br>
-      <b>1月1日〜立春前</b>は<b>前年の干支</b>、<b>立春当日</b>は「立春の時刻より前＝前年／後＝当年」となります。</p>
+      <b>1月1日〜立春前</b>は<b>前年の干支</b>、<b>立春当日</b>は「立春の時刻より前＝前年／以後＝当年」となります。</p>
   </div>
 
   <div class="card">
     <h2>本命（年干支）を調べる</h2>
     <label for="birth">生年月日</label>
     <input id="birth" type="date" />
-    <label for="time">（任意）出生時刻</label>
+    <label for="time">（任意）出生時刻（日本標準時）</label>
     <input id="time" type="time" step="60" />
     <div style="margin-top:10px;">
       <button id="go">判定する</button>
       <button id="clr" class="secondary">クリア</button>
     </div>
-    <div id="res"></div>
+    <div id="res" aria-live="polite"></div>
     <div class="note" style="margin-top:10px;">
   干支が分かったら、<b>「いつ動くと追い風か」</b>をやさしく解説した
   <a href="https://note.com/moukuru/n/n73635c842156" target="_blank" rel="noopener">風水擇日についての記事</a>
   もご覧ください。
 </div>
 
+    <p class="note" style="margin-top:10px;">対応範囲：1900〜2030年。立春の日時は国立天文台暦計算室の資料に基づく日本標準時（JST・分単位）です。出生時刻が分からない場合は、立春当日に限り前年・当年の両方を表示します。<br>
+      出典：<a href="https://eco.mtk.nao.ac.jp/koyomi/yoko/archives.html" target="_blank" rel="noopener">暦要項</a>・<a href="https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/cande/phenomena_sy.cgi" target="_blank" rel="noopener">二十四節気・雑節（長期版）</a></p>
     <p class="note" style="margin-top:10px;">※うまく動かない場合は、いったん「保存」してからブラウザ（Chrome/Edge/Safari）で開いてください。</p>
   </div>
 
 <script>
-// ーー 数学関数など
-function toJulianDay(dtUTC) {
-  const ymdh = dtUTC; // {y,m,d,h,min}
-  let y = ymdh.y, m = ymdh.m, d = ymdh.d + (ymdh.h + (ymdh.min)/60)/24;
-  if (m <= 2) { y -= 1; m += 12; }
-  const A = Math.floor(y/100);
-  const B = 2 - A + Math.floor(A/4);
-  const JD = Math.floor(365.25*(y + 4716)) + Math.floor(30.6001*(m + 1)) + d + B - 1524.5;
-  return JD;
-}
-function sunAppLongDeg(dtUTC) {
-  const JD = toJulianDay(dtUTC);
-  const T = (JD - 2451545.0)/36525.0;
-  const L0 = (280.46646 + 36000.76983*T + 0.0003032*T*T) % 360;
-  const M  = (357.52911 + 35999.05029*T - 0.0001537*T*T + Math.pow(T,3)/24490000.0) % 360;
-  const rad = Math.PI/180;
-  const C = (1.914602 - 0.004817*T - 0.000014*T*T) * Math.sin(M*rad)
-          + (0.019993 - 0.000101*T) * Math.sin(2*M*rad)
-          + 0.000289 * Math.sin(3*M*rad);
-  const trueLong = L0 + C;
-  const Omega = 125.04 - 1934.136 * T;
-  const lambda_app = trueLong - 0.00569 - 0.00478 * Math.sin(Omega*rad);
-  return (lambda_app % 360 + 360) % 360;
-}
-function findLichunJST(year) {
-  // 探索：JST 2/3 00:00〜2/6 00:00 → UTCに直してから計算
-  let a = {y:year, m:2, d:2, h:15, min:0}; // UTC=JST-9h（2/3 00:00 JST）
-  let b = {y:year, m:2, d:5, h:15, min:0}; // UTC=JST-9h（2/6 00:00 JST）
-  const target = 315.0;
-  for (let i=0;i<60;i++){
-    const m = midUTC(a,b);
-    const va = norm180(sunAppLongDeg(a) - target);
-    const vm = norm180(sunAppLongDeg(m) - target);
-    if (Math.abs(vm) < Math.abs(va)) a = m; else b = m;
-    if (spanSec(a,b) < 5) break;
-  }
-  const mid = midUTC(a,b);
-  // JSTに+9h
-  const j = addUTC(mid, 9*60);
-  return new Date(j.y, j.m-1, j.d, j.h, j.min, 0); // ローカル表示（JST前提）
-}
-function midUTC(a,b){
-  // a,b の中間（UTC）を返す
-  const da = Date.UTC(a.y,a.m-1,a.d,a.h,a.min);
-  const db = Date.UTC(b.y,b.m-1,b.d,b.h,b.min);
-  const dm = new Date((da+db)/2);
-  return {y:dm.getUTCFullYear(), m:dm.getUTCMonth()+1, d:dm.getUTCDate(), h:dm.getUTCHours(), min:dm.getUTCMinutes()};
-}
-function addUTC(a, mins){
-  const d0 = Date.UTC(a.y,a.m-1,a.d,a.h,a.min);
-  const d1 = new Date(d0 + mins*60*1000);
-  return {y:d1.getUTCFullYear(), m:d1.getUTCMonth()+1, d:d1.getUTCDate(), h:d1.getUTCHours(), min:d1.getUTCMinutes()};
-}
-function spanSec(a,b){
-  const da = Date.UTC(a.y,a.m-1,a.d,a.h,a.min);
-  const db = Date.UTC(b.y,b.m-1,b.d,b.h,b.min);
-  return Math.abs(db-da)/1000;
-}
-function norm180(x){
-  let v = ((x+540)%360)-180;
-  if (v<-180) v+=360;
-  return v;
-}
+// 国立天文台暦計算室の公表値をJSTの分単位で収録（年別出典は添付CSV）。
+// 時刻表は内蔵。閲覧時の外部通信や天文近似計算は行わない。
+const LICHUN_JST = Object.freeze({
+  1900: "1900-02-04 14:51",
+  1901: "1901-02-04 20:40",
+  1902: "1902-02-05 02:38",
+  1903: "1903-02-05 08:31",
+  1904: "1904-02-05 14:24",
+  1905: "1905-02-04 20:16",
+  1906: "1906-02-05 02:04",
+  1907: "1907-02-05 07:59",
+  1908: "1908-02-05 13:47",
+  1909: "1909-02-04 19:33",
+  1910: "1910-02-05 01:27",
+  1911: "1911-02-05 07:10",
+  1912: "1912-02-05 12:54",
+  1913: "1913-02-04 18:43",
+  1914: "1914-02-05 00:29",
+  1915: "1915-02-05 06:25",
+  1916: "1916-02-05 12:14",
+  1917: "1917-02-04 17:58",
+  1918: "1918-02-04 23:53",
+  1919: "1919-02-05 05:39",
+  1920: "1920-02-05 11:26",
+  1921: "1921-02-04 17:20",
+  1922: "1922-02-04 23:06",
+  1923: "1923-02-05 05:00",
+  1924: "1924-02-05 10:50",
+  1925: "1925-02-04 16:37",
+  1926: "1926-02-04 22:38",
+  1927: "1927-02-05 04:30",
+  1928: "1928-02-05 10:16",
+  1929: "1929-02-04 16:09",
+  1930: "1930-02-04 21:51",
+  1931: "1931-02-05 03:41",
+  1932: "1932-02-05 09:29",
+  1933: "1933-02-04 15:09",
+  1934: "1934-02-04 21:04",
+  1935: "1935-02-05 02:49",
+  1936: "1936-02-05 08:29",
+  1937: "1937-02-04 14:26",
+  1938: "1938-02-04 20:15",
+  1939: "1939-02-05 02:10",
+  1940: "1940-02-05 08:08",
+  1941: "1941-02-04 13:50",
+  1942: "1942-02-04 19:49",
+  1943: "1943-02-05 01:40",
+  1944: "1944-02-05 07:23",
+  1945: "1945-02-04 13:19",
+  1946: "1946-02-04 19:04",
+  1947: "1947-02-05 00:50",
+  1948: "1948-02-05 06:42",
+  1949: "1949-02-04 12:23",
+  1950: "1950-02-04 18:21",
+  1951: "1951-02-05 00:13",
+  1952: "1952-02-05 05:53",
+  1953: "1953-02-04 11:46",
+  1954: "1954-02-04 17:31",
+  1955: "1955-02-04 23:18",
+  1956: "1956-02-05 05:12",
+  1957: "1957-02-04 10:55",
+  1958: "1958-02-04 16:49",
+  1959: "1959-02-04 22:42",
+  1960: "1960-02-05 04:23",
+  1961: "1961-02-04 10:22",
+  1962: "1962-02-04 16:17",
+  1963: "1963-02-04 22:08",
+  1964: "1964-02-05 04:05",
+  1965: "1965-02-04 09:46",
+  1966: "1966-02-04 15:38",
+  1967: "1967-02-04 21:31",
+  1968: "1968-02-05 03:07",
+  1969: "1969-02-04 08:59",
+  1970: "1970-02-04 14:46",
+  1971: "1971-02-04 20:25",
+  1972: "1972-02-05 02:20",
+  1973: "1973-02-04 08:04",
+  1974: "1974-02-04 14:00",
+  1975: "1975-02-04 19:59",
+  1976: "1976-02-05 01:39",
+  1977: "1977-02-04 07:33",
+  1978: "1978-02-04 13:27",
+  1979: "1979-02-04 19:12",
+  1980: "1980-02-05 01:09",
+  1981: "1981-02-04 06:55",
+  1982: "1982-02-04 12:45",
+  1983: "1983-02-04 18:40",
+  1984: "1984-02-05 00:19",
+  1985: "1985-02-04 06:12",
+  1986: "1986-02-04 12:08",
+  1987: "1987-02-04 17:52",
+  1988: "1988-02-04 23:43",
+  1989: "1989-02-04 05:27",
+  1990: "1990-02-04 11:14",
+  1991: "1991-02-04 17:08",
+  1992: "1992-02-04 22:48",
+  1993: "1993-02-04 04:37",
+  1994: "1994-02-04 10:31",
+  1995: "1995-02-04 16:13",
+  1996: "1996-02-04 22:08",
+  1997: "1997-02-04 04:02",
+  1998: "1998-02-04 09:57",
+  1999: "1999-02-04 15:57",
+  2000: "2000-02-04 21:40",
+  2001: "2001-02-04 03:29",
+  2002: "2002-02-04 09:24",
+  2003: "2003-02-04 15:05",
+  2004: "2004-02-04 20:56",
+  2005: "2005-02-04 02:43",
+  2006: "2006-02-04 08:27",
+  2007: "2007-02-04 14:18",
+  2008: "2008-02-04 20:00",
+  2009: "2009-02-04 01:50",
+  2010: "2010-02-04 07:48",
+  2011: "2011-02-04 13:33",
+  2012: "2012-02-04 19:22",
+  2013: "2013-02-04 01:13",
+  2014: "2014-02-04 07:03",
+  2015: "2015-02-04 12:58",
+  2016: "2016-02-04 18:46",
+  2017: "2017-02-04 00:34",
+  2018: "2018-02-04 06:28",
+  2019: "2019-02-04 12:14",
+  2020: "2020-02-04 18:03",
+  2021: "2021-02-03 23:59",
+  2022: "2022-02-04 05:51",
+  2023: "2023-02-04 11:43",
+  2024: "2024-02-04 17:27",
+  2025: "2025-02-03 23:10",
+  2026: "2026-02-04 05:02",
+  2027: "2027-02-04 10:46",
+  2028: "2028-02-04 16:31",
+  2029: "2029-02-03 22:21",
+  2030: "2030-02-04 04:08",
+});
 
 const stems = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"];
 const branches = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"];
@@ -131,43 +205,39 @@ function etoOfYear(y){
   return sexagenary(idx);
 }
 
-function fmt(dt){
-  const z = n=> String(n).padStart(2,"0");
-  return dt.getFullYear()+"-"+z(dt.getMonth()+1)+"-"+z(dt.getDate())+" "+z(dt.getHours())+":"+z(dt.getMinutes());
-}
-
-function judge(dateStr, timeStr){
+function judge(dateStr, timeStr) {
   if (!dateStr) return {error:"日付を入力してください。"};
-  const [Y,M,D] = dateStr.split("-").map(s=>parseInt(s,10));
-  let birth = new Date(Y, M-1, D, 0, 0, 0);
-  if (timeStr){
-    const [h,mi] = timeStr.split(":").map(s=>parseInt(s,10));
-    if (!isNaN(h)) birth.setHours(h);
-    if (!isNaN(mi)) birth.setMinutes(mi);
+  const match = /^(\d{4,})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return {error:"有効な生年月日を入力してください。"};
+  const [, yy, mm, dd] = match;
+  const Y = Number(yy), M = Number(mm), D = Number(dd);
+  if (Y < 1900 || Y > 2030) return {error:"対象外です。1900年〜2030年の生年月日を入力してください。"};
+  const leap = Y % 4 === 0 && (Y % 100 !== 0 || Y % 400 === 0);
+  const lens = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (yy !== String(Y) || M < 1 || M > 12 || D < 1 || D > lens[M - 1]) {
+    return {error:"有効な生年月日を入力してください。"};
   }
-  const lichun = findLichunJST(Y);
-  const sameDay = birth.getFullYear()===lichun.getFullYear() && birth.getMonth()===lichun.getMonth() && birth.getDate()===lichun.getDate();
+  if (timeStr && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(timeStr)) {
+    return {error:"有効な出生時刻を入力してください。"};
+  }
+  const lichun = LICHUN_JST[Y];
+  if (!lichun) return {error:"対象外です。この年の立春日時を確認できていないため、判定できません。"};
 
-  if (!sameDay && birth < lichun){
-    const y = Y-1; const e = etoOfYear(y);
-    return {year:y, eto:e.eto, branch:e.branch, animal:e.animal, note:"立春前（前年の干支）", lichun:lichun};
-  } else if (!sameDay && birth > lichun){
-    const y = Y; const e = etoOfYear(y);
-    return {year:y, eto:e.eto, branch:e.branch, animal:e.animal, note:"立春以後（当年の干支）", lichun:lichun};
-  } else {
-    if (timeStr){
-      if (birth < lichun){
-        const y = Y-1; const e = etoOfYear(y);
-        return {year:y, eto:e.eto, branch:e.branch, animal:e.animal, note:"立春当日：立春時刻より前（前年の干支）", lichun:lichun};
-      } else {
-        const y = Y; const e = etoOfYear(y);
-        return {year:y, eto:e.eto, branch:e.branch, animal:e.animal, note:"立春当日：立春時刻より後（当年の干支）", lichun:lichun};
-      }
-    } else {
-      const eB = etoOfYear(Y-1), eA = etoOfYear(Y);
-      return {year:(Y-1)+" or "+Y, eto:eB.eto+"（前） / "+eA.eto+"（後）", branch:eB.branch+" / "+eA.branch, animal:eB.animal+" / "+eA.animal, note:"立春当日（時刻で前年/当年に分岐）", lichun:lichun};
-    }
+  // いずれもJSTの固定長表記。比較に端末のタイムゾーンを使わない。
+  const [cutDay, cutTime] = lichun.split(" ");
+  if (dateStr === cutDay && !timeStr) {
+    const eB = etoOfYear(Y - 1), eA = etoOfYear(Y);
+    return {year:(Y - 1)+" or "+Y, eto:eB.eto+"（前） / "+eA.eto+"（以後）",
+      branch:eB.branch+" / "+eA.branch, animal:eB.animal+" / "+eA.animal,
+      note:"立春当日（時刻で前年/当年に分岐）", lichun};
   }
+  const sameDay = dateStr === cutDay;
+  const before = dateStr < cutDay || (sameDay && timeStr < cutTime);
+  const year = before ? Y - 1 : Y;
+  const note = sameDay
+    ? (before ? "立春当日：立春時刻より前（前年の干支）" : "立春当日：立春時刻以後（当年の干支）")
+    : (before ? "立春前（前年の干支）" : "立春以後（当年の干支）");
+  return {year, ...etoOfYear(year), note, lichun};
 }
 
 function render(res){
@@ -179,7 +249,7 @@ function render(res){
   el.innerHTML = '<div class="ok">'
     + '<div><b>判定年（立春基準）</b>：'+res.year+'</div>'
     + '<div><b>干支</b>：'+res.eto+'　<b>十二支</b>：'+res.branch+'　<b>動物</b>：'+res.animal+'</div>'
-    + '<div class="note">その年の立春（JST）：'+fmt(res.lichun)+' ／ '+res.note+'</div>'
+    + '<div class="note">その年の立春（JST）：'+res.lichun+' ／ '+res.note+'</div>'
     + '</div>';
 }
 
